@@ -1,0 +1,44 @@
+-- Initializes core Snowflake database, schemas, warehouse, and integrations for the Orient Futures pipeline.
+-- Update integration parameters (e.g., allowed locations, subscription names) per environment before running.
+
+CREATE DATABASE IF NOT EXISTS TRADING_ANALYTICS;
+USE DATABASE TRADING_ANALYTICS;
+
+CREATE SCHEMA IF NOT EXISTS CONFIG;
+CREATE SCHEMA IF NOT EXISTS BRONZE;
+CREATE SCHEMA IF NOT EXISTS SILVER;
+CREATE SCHEMA IF NOT EXISTS GOLD;
+CREATE SCHEMA IF NOT EXISTS DQ;
+CREATE SCHEMA IF NOT EXISTS GOVERNANCE;
+CREATE SCHEMA IF NOT EXISTS ORCH;
+
+CREATE OR REPLACE WAREHOUSE COMPUTE_WH
+  WAREHOUSE_SIZE = XSMALL
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  INITIALLY_SUSPENDED = TRUE;
+
+-- Storage integration for reading data in GCS. Replace STORAGE_ALLOWED_LOCATIONS with actual bucket URIs.
+CREATE OR REPLACE STORAGE INTEGRATION GCS_INT
+  TYPE = EXTERNAL_STAGE
+  STORAGE_PROVIDER = GCS
+  ENABLED = TRUE
+  STORAGE_ALLOWED_LOCATIONS = ('gcs://sf_storage/');
+
+DESC INTEGRATION GCS_INT;
+
+-- Notification integration to subscribe to Pub/Sub events emitted by GCS Object Finalize triggers.
+CREATE OR REPLACE NOTIFICATION INTEGRATION GCS_PUBSUB_INT
+  ENABLED = TRUE
+  TYPE = QUEUE
+  NOTIFICATION_PROVIDER = GCP_PUBSUB
+  GCP_PUBSUB_SUBSCRIPTION_NAME = 'projects/duclinh2025/subscriptions/sp_sub';
+
+DESC INTEGRATION GCS_PUBSUB_INT;
+
+-- External stage pointing at the landed files in GCS. Update URL if bucket name changes.
+CREATE OR REPLACE STAGE BRONZE.GCS_STAGE
+  STORAGE_INTEGRATION = GCS_INT
+  URL = 'gcs://sf_storage/'
+  FILE_FORMAT = (TYPE = JSON);
+
